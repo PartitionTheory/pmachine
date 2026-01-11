@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# PyCharm / JetBrains
+.idea/
+
+# Rust
+target/
+Cargo.lock
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Generated data
+data/saved_universes/*
+
+# Build artifacts
+*.html
+
+# Temporary
+tmp/
+temp/
