@@ -50,46 +50,16 @@ def collapse_partition_to_sequence(partition):
     return tuple(prod(group) for group in partition)
 
 
-# ---------------------------------------------------------
-# VERSION B: Explorer-style “single-peak” structural filter
-# ---------------------------------------------------------
-def is_single_peak(seq):
-    """
-    Explorer keeps sequences where:
-      - all blocks are equal, OR
-      - exactly one block differs from the others.
-    """
-    values = list(seq)
-    unique = set(values)
-
-    # Case 1: all equal
-    if len(unique) == 1:
-        return True
-
-    # Case 2: exactly two distinct values
-    if len(unique) == 2:
-        # Count occurrences
-        a, b = unique
-        count_a = values.count(a)
-        count_b = values.count(b)
-
-        # One value must occur exactly once
-        if count_a == 1 or count_b == 1:
-            return True
-
-    return False
-
-
 def build_combinatorial_universe(N):
     """
-    Reconstruct Explorer's combinatorial universe:
+    Final Explorer-accurate reconstruction:
       - prime factor expansion
       - permutations
       - partitions
       - collapse
       - deduplicate
       - remove fully collapsed (N,)
-      - Explorer-style single-peak filtering (Version B)
+      - keep everything else
     """
     factors = prime_factors(N)
     n = len(factors)
@@ -107,10 +77,7 @@ def build_combinatorial_universe(N):
     if (N,) in universe:
         universe.remove((N,))
 
-    # Apply Explorer's structural filter
-    filtered = [seq for seq in universe if is_single_peak(seq)]
-
-    return sorted(filtered)
+    return sorted(universe)
 
 
 # Optional CLI for direct testing
