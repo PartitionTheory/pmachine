@@ -10,7 +10,11 @@ This module implements:
   (all sequences sharing the same prime signature, with bounded block count)
 - basic compositeness metric (kappa)
 - a dynamic graph over the universe using merge/split/permute moves
-- a real time-to-prime computation over that dynamic graph
+- orbit and cycle analysis:
+  - connected components (SCCs in this undirected graph)
+  - seed-reachable cycles
+  - attractor identification
+  - time-to-prime over the dynamic graph
 """
 
 from __future__ import annotations
@@ -170,8 +174,11 @@ class CanonicalTree:
        - split moves (factor a block into two factors)
        - permutation moves (swap adjacent blocks)
 
-    The universe is stored in `self.universe` as a set of tuples.
-    The dynamic adjacency is stored in `self.adjacency`.
+    3) Analysis tools over that graph:
+       - connected components (SCCs in this undirected graph)
+       - seed-reachable cycles
+       - attractor components
+       - time-to-prime
     """
 
     def __init__(self, seed: Sequence[int]) -> None:
@@ -229,11 +236,7 @@ class CanonicalTree:
         """
         Build an undirected adjacency map over the static universe using
         local merge, split, and adjacent-swap moves.
-
-        This is designed to reproduce the rotational symmetries and
-        bounded orbitals seen in the Explorer.
         """
-        # Initialize adjacency sets
         for node in self.universe:
             self.adjacency[node] = set()
 
@@ -266,13 +269,12 @@ class CanonicalTree:
                         if 2 <= len(new_seq) <= self.max_blocks and new_seq in self.universe:
                             neighbors.add(new_seq)
 
-            # Update adjacency (undirected)
             for nb in neighbors:
                 self.adjacency[seq].add(nb)
                 self.adjacency[nb].add(seq)
 
     # ------------------------------------------------------------------
-    # Metrics and queries
+    # Metrics and basic queries
     # ------------------------------------------------------------------
     @staticmethod
     def kappa(seq: Sequence[int]) -> float:
@@ -294,6 +296,133 @@ class CanonicalTree:
             raise ValueError("Sequence is not in this universe.")
         return set(self.adjacency[key])
 
+    # ------------------------------------------------------------------
+    # Orbit and component analysis
+    # ------------------------------------------------------------------
+    def connected_component(self, start: Sequence[int]) -> Set[SequenceTuple]:
+        """
+        Return the connected component (undirected orbit) containing `start`.
+        """
+        start_t = tuple(start)
+        if start_t not in self.universe:
+            raise ValueError("Start sequence is not in this universe.")
+        visited: Set[SequenceTuple] = set()
+        stack = [start_t]
+        while stack:
+            node = stack.pop()
+            if node in visited:
+                continue
+            visited.add(node)
+            for nb in self.adjacency[node]:
+                if nb not in visited:
+                    stack.append(nb)
+        return visited
+
+    def all_components(self) -> List[Set[SequenceTuple]]:
+        """
+        Return all connected components of the dynamic graph.
+        """
+        components: List[Set[SequenceTuple]] = []
+        visited: Set[SequenceTuple] = set()
+        for node in self.universe:
+            if node in visited:
+                continue
+            comp = self.connected_component(node)
+            components.append(comp)
+            visited.update(comp)
+        return components
+
+    # ------------------------------------------------------------------
+    # Seed-reachable cycle detection (Option A2)
+    # ------------------------------------------------------------------
+    def reachable_cycles(self, start: Sequence[int]) -> List[List[SequenceTuple]]:
+        """
+        Find simple cycles in the connected component reachable from `start`.
+
+        A cycle is a sequence of nodes [v0, v1, ..., vk-1] such that:
+        - each consecutive pair is adjacent
+        - v0 is adjacent to v{k-1}
+        - all nodes are distinct
+
+        We normalise cycles to avoid duplicates (rotation / direction).
+        Intended for small universes.
+        """
+        start_t = tuple(start)
+        if start_t not in self.universe:
+            raise ValueError("Start sequence is not in this universe.")
+
+        component = self.connected_component(start_t)
+        # Map nodes to indices for stable ordering
+        nodes = sorted(component)
+        index_of: Dict[SequenceTuple, int] = {n: i for i, n in enumerate(nodes)}
+
+        cycles_norm: Set[Tuple[SequenceTuple, ...]] = set()
+
+        def normalise_cycle(cycle: List[SequenceTuple]) -> Tuple[SequenceTuple, ...]:
+            # Rotate so the lexicographically smallest node is first
+            # and choose direction that is lexicographically smaller
+            k = len(cycle)
+            # strip closing node if present
+            if cycle[0] == cycle[-1]:
+                cycle_core = cycle[:-1]
+            else:
+                cycle_core = cycle[:]
+            k = len(cycle_core)
+            # find minimal rotation
+            rotations = []
+            for i in range(k):
+                rot = cycle_core[i:] + cycle_core[:i]
+                rotations.append(rot)
+            min_rot = min(rotations)
+            # check reversed direction
+            rev_core = list(reversed(cycle_core))
+            rev_rots = []
+            for i in range(k):
+                rot = rev_core[i:] + rev_core[:i]
+                rev_rots.append(rot)
+            min_rev = min(rev_rots)
+            best = min(min_rot, min_rev)
+            return tuple(best)
+
+        # DFS-based cycle enumeration
+        def dfs(current: SequenceTuple, start_node: SequenceTuple, visited_path: List[SequenceTuple]) -> None:
+            for nb in self.adjacency[current]:
+                if nb not in component:
+                    continue
+                if len(visited_path) > 1 and nb == start_node:
+                    # Found a cycle
+                    cycle = visited_path[:]  # current path from start to current
+                    cycle.append(start_node)
+                    norm = normalise_cycle(cycle)
+                    cycles_norm.add(norm)
+                elif nb not in visited_path and index_of[nb] >= index_of[start_node]:
+                    visited_path.append(nb)
+                    dfs(nb, start_node, visited_path)
+                    visited_path.pop()
+
+        for node in nodes:
+            # start DFS from each node, restricting to nodes >= node in ordering
+            dfs(node, node, [node])
+
+        # Convert back to list-of-lists
+        return [list(c) for c in cycles_norm]
+
+    # ------------------------------------------------------------------
+    # Attractors
+    # ------------------------------------------------------------------
+    def attractor_components(self) -> List[Set[SequenceTuple]]:
+        """
+        In this reversible (undirected) graph, every connected component is
+        closed under the dynamics, so each component is an attractor.
+
+        This method is defined for future one-way rules; for now it simply
+        returns all connected components.
+        """
+        return self.all_components()
+
+    # ------------------------------------------------------------------
+    # Time-to-prime
+    # ------------------------------------------------------------------
     def time_to_prime(self, start: Sequence[int]) -> int:
         """
         Compute the minimal number of dynamic steps from `start` to any prime-only

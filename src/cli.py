@@ -7,24 +7,31 @@ Usage (from repo root):
 
     python -m src.cli
 
-Then use commands like:
+Commands:
 
-    seed 2 2 3 2
-    universe
-    neighbors 4 6
-    orbit 4 6 6
-    ttp 4 6
-    info 2 2 3 2
-    help
-    quit
+    seed a1 a2 ... an      - set seed and build universe
+    universe               - list all sequences in the universe
+    neighbors seq...       - show dynamic neighbors
+    info seq...            - show info (kappa, prime-only, signature)
+    ttp seq...             - time-to-prime from this sequence
+    orbit seq...           - explore connected component under dynamics
+    components             - list all connected components (sizes only)
+    scc seq...             - list the component containing seq
+    cycles seq...          - list seed-reachable cycles in seq's component
+    attractors             - list attractor components (sizes only)
+    help                   - show help
+    quit / exit            - leave the explorer
 """
 
 from __future__ import annotations
 
-import sys
 from typing import List, Tuple
 
-from .canonical_tree import CanonicalTree, is_prime, prime_signature
+from .canonical_tree import (
+    CanonicalTree,
+    is_prime,
+    prime_signature,
+)
 
 
 def parse_int_sequence(args: List[str]) -> Tuple[int, ...]:
@@ -149,25 +156,86 @@ class PmachineCLI:
             print("No seed set. Use: seed a1 a2 ... an")
             return
         seq = parse_int_sequence(args)
-        seq_t = tuple(seq)
-        if seq_t not in self.tree.universe:
-            print("Sequence is not in this universe.")
+        try:
+            comp = self.tree.connected_component(seq)
+        except ValueError as e:
+            print(e)
             return
 
-        visited = set()
-        stack = [seq_t]
-        while stack:
-            node = stack.pop()
-            if node in visited:
-                continue
-            visited.add(node)
-            for nb in self.tree.neighbors(node):
-                if nb not in visited:
-                    stack.append(nb)
-
-        for s in sorted(visited):
+        for s in sorted(comp):
             print(" ".join(str(x) for x in s))
-        print(f"Orbit size: {len(visited)}")
+        print(f"Orbit size: {len(comp)}")
+
+    def cmd_components(self, args: List[str]) -> None:
+        """
+        components
+
+        List all connected components (sizes only).
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        comps = self.tree.all_components()
+        sizes = sorted(len(c) for c in comps)
+        print(f"Components: {len(comps)}")
+        print("Sizes:", ", ".join(str(s) for s in sizes))
+
+    def cmd_scc(self, args: List[str]) -> None:
+        """
+        scc a1 a2 ... ak
+
+        Show the connected component containing the given sequence.
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        seq = parse_int_sequence(args)
+        try:
+            comp = self.tree.connected_component(seq)
+        except ValueError as e:
+            print(e)
+            return
+        for s in sorted(comp):
+            print(" ".join(str(x) for x in s))
+        print(f"Component size: {len(comp)}")
+
+    def cmd_cycles(self, args: List[str]) -> None:
+        """
+        cycles a1 a2 ... ak
+
+        List seed-reachable simple cycles in the component containing the sequence.
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        seq = parse_int_sequence(args)
+        try:
+            cycles = self.tree.reachable_cycles(seq)
+        except ValueError as e:
+            print(e)
+            return
+        if not cycles:
+            print("No cycles found in this component.")
+            return
+        print(f"Cycles found: {len(cycles)}")
+        for cyc in cycles:
+            pretty = " -> ".join(".".join(str(x) for x in node) for node in cyc) + " -> ..."
+            print(pretty)
+
+    def cmd_attractors(self, args: List[str]) -> None:
+        """
+        attractors
+
+        List attractor components (sizes only). In the current reversible
+        dynamics, each connected component is an attractor.
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        comps = self.tree.attractor_components()
+        sizes = sorted(len(c) for c in comps)
+        print(f"Attractor components: {len(comps)}")
+        print("Sizes:", ", ".join(str(s) for s in sizes))
 
     def cmd_help(self, args: List[str]) -> None:
         """
@@ -182,6 +250,10 @@ class PmachineCLI:
         print("  info seq...         - show info (kappa, prime-only, signature)")
         print("  ttp seq...          - time-to-prime from this sequence")
         print("  orbit seq...        - explore connected component under dynamics")
+        print("  components          - list all connected components (sizes)")
+        print("  scc seq...          - list the component containing seq")
+        print("  cycles seq...       - list seed-reachable cycles in the component")
+        print("  attractors          - list attractor components (sizes)")
         print("  help                - show this help")
         print("  quit / exit         - leave the explorer")
 
@@ -231,6 +303,20 @@ class PmachineCLI:
                     self.cmd_orbit(args)
                 except Exception as e:
                     print(f"Error: {e}")
+            elif cmd == "components":
+                self.cmd_components(args)
+            elif cmd == "scc":
+                try:
+                    self.cmd_scc(args)
+                except Exception as e:
+                    print(f"Error: {e}")
+            elif cmd == "cycles":
+                try:
+                    self.cmd_cycles(args)
+                except Exception as e:
+                    print(f"Error: {e}")
+            elif cmd == "attractors":
+                self.cmd_attractors(args)
             elif cmd == "help":
                 self.cmd_help(args)
             else:
