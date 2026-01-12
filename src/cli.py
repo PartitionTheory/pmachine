@@ -9,22 +9,26 @@ Usage (from repo root):
 
 Commands:
 
-    seed a1 a2 ... an      - set seed and build universe
-    universe               - list all sequences in the universe
-    neighbors seq...       - show dynamic neighbors
-    info seq...            - show info (kappa, prime-only, signature)
-    ttp seq...             - time-to-prime from this sequence
-    orbit seq...           - explore connected component under dynamics
-    components             - list all connected components (sizes only)
-    scc seq...             - list the component containing seq
-    cycles seq...          - list seed-reachable cycles in seq's component
-    attractors             - list attractor components (sizes only)
-    help                   - show help
-    quit / exit            - leave the explorer
+    seed a1 a2 ... an         - set seed and build universe
+    universe                  - list all sequences in the universe
+    neighbors seq...          - show dynamic neighbors
+    info seq...               - show info (kappa, prime-only, signature)
+    ttp seq...                - time-to-prime from this sequence
+    orbit seq...              - explore connected component under dynamics
+    components                - list all connected components (sizes only)
+    scc seq...                - list the component containing seq
+    cycles seq...             - list seed-reachable cycles in seq's component
+    attractors                - list attractor components (sizes only)
+    stats                     - show universe/dynamics statistics
+    export_graph filename     - export full dynamic graph to JSON
+    export_orbit filename seq... - export orbit graph of seq to JSON
+    help                      - show help
+    quit / exit               - leave the explorer
 """
 
 from __future__ import annotations
 
+import json
 from typing import List, Tuple
 
 from .canonical_tree import (
@@ -51,22 +55,12 @@ class PmachineCLI:
     # Command handlers
     # --------------------------------------------------------------
     def cmd_seed(self, args: List[str]) -> None:
-        """
-        seed a1 a2 ... an
-
-        Set the current seed and build its universe.
-        """
         seq = parse_int_sequence(args)
         self.tree = CanonicalTree(seq)
         print(f"Seed set to {seq}")
         print(f"Universe size: {len(self.tree.universe)} states")
 
     def cmd_universe(self, args: List[str]) -> None:
-        """
-        universe
-
-        List all sequences in the current universe (sorted).
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -76,11 +70,6 @@ class PmachineCLI:
         print(f"Total: {len(sorted_universe)} states")
 
     def cmd_neighbors(self, args: List[str]) -> None:
-        """
-        neighbors a1 a2 ... ak
-
-        Show dynamic neighbors under merge/split/permute moves.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -98,15 +87,6 @@ class PmachineCLI:
         print(f"Total neighbors: {len(nbs)}")
 
     def cmd_info(self, args: List[str]) -> None:
-        """
-        info a1 a2 ... ak
-
-        Show basic information about a sequence:
-        - membership in universe
-        - kappa
-        - prime-only?
-        - prime signature
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -126,11 +106,6 @@ class PmachineCLI:
         print(f"Prime signature: {dict(sig)}")
 
     def cmd_ttp(self, args: List[str]) -> None:
-        """
-        ttp a1 a2 ... ak
-
-        Compute time-to-prime from this sequence under the current dynamics.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -146,12 +121,6 @@ class PmachineCLI:
             print(f"time-to-prime: {t}")
 
     def cmd_orbit(self, args: List[str]) -> None:
-        """
-        orbit a1 a2 ... ak
-
-        Explore the connected component (undirected orbit) of a sequence
-        under the dynamic graph.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -167,11 +136,6 @@ class PmachineCLI:
         print(f"Orbit size: {len(comp)}")
 
     def cmd_components(self, args: List[str]) -> None:
-        """
-        components
-
-        List all connected components (sizes only).
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -181,11 +145,6 @@ class PmachineCLI:
         print("Sizes:", ", ".join(str(s) for s in sizes))
 
     def cmd_scc(self, args: List[str]) -> None:
-        """
-        scc a1 a2 ... ak
-
-        Show the connected component containing the given sequence.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -200,11 +159,6 @@ class PmachineCLI:
         print(f"Component size: {len(comp)}")
 
     def cmd_cycles(self, args: List[str]) -> None:
-        """
-        cycles a1 a2 ... ak
-
-        List seed-reachable simple cycles in the component containing the sequence.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -223,12 +177,6 @@ class PmachineCLI:
             print(pretty)
 
     def cmd_attractors(self, args: List[str]) -> None:
-        """
-        attractors
-
-        List attractor components (sizes only). In the current reversible
-        dynamics, each connected component is an attractor.
-        """
         if not self.tree:
             print("No seed set. Use: seed a1 a2 ... an")
             return
@@ -237,25 +185,97 @@ class PmachineCLI:
         print(f"Attractor components: {len(comps)}")
         print("Sizes:", ", ".join(str(s) for s in sizes))
 
-    def cmd_help(self, args: List[str]) -> None:
+    def cmd_stats(self, args: List[str]) -> None:
         """
-        help
+        stats
 
-        Show available commands.
+        Show universe/dynamics statistics.
         """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        stats = self.tree.universe_stats()
+        print(f"Seed: {stats['seed']}")
+        print(f"Prime signature: {stats['prime_signature']}")
+        print(f"Max blocks: {stats['max_blocks']}")
+        print(f"Nodes: {stats['num_nodes']}")
+        print(f"Edges: {stats['num_edges']}")
+        print(f"Degree: min={stats['degree_min']}, max={stats['degree_max']}, avg={stats['degree_avg']:.3f}")
+        print(
+            "Block lengths: min={min}, max={max}, counts={counts}".format(
+                min=stats["block_len_min"],
+                max=stats["block_len_max"],
+                counts=stats["block_len_counts"],
+            )
+        )
+        print(f"Prime-only states: {stats['num_prime_only']}")
+        print(f"Components: {stats['num_components']}, sizes={stats['component_sizes']}")
+
+    def cmd_export_graph(self, args: List[str]) -> None:
+        """
+        export_graph filename
+
+        Export the full dynamic graph to a JSON file.
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        if not args:
+            print("Usage: export_graph filename")
+            return
+        filename = args[0]
+        data = self.tree.export_graph()
+        try:
+            with open(filename, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            print(f"Wrote graph to {filename}")
+        except OSError as e:
+            print(f"Error writing file: {e}")
+
+    def cmd_export_orbit(self, args: List[str]) -> None:
+        """
+        export_orbit filename a1 a2 ... ak
+
+        Export the orbit (connected component) of the given sequence to a JSON file.
+        """
+        if not self.tree:
+            print("No seed set. Use: seed a1 a2 ... an")
+            return
+        if len(args) < 2:
+            print("Usage: export_orbit filename a1 a2 ... ak")
+            return
+        filename = args[0]
+        seq_args = args[1:]
+        seq = parse_int_sequence(seq_args)
+        try:
+            data = self.tree.export_orbit(seq)
+        except ValueError as e:
+            print(e)
+            return
+        try:
+            with open(filename, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            print(f"Wrote orbit to {filename}")
+        except OSError as e:
+            print(f"Error writing file: {e}")
+
+    def cmd_help(self, args: List[str]) -> None:
         print("Commands:")
-        print("  seed a1 a2 ... an   - set seed and build universe")
-        print("  universe            - list all sequences in the universe")
-        print("  neighbors seq...    - show dynamic neighbors")
-        print("  info seq...         - show info (kappa, prime-only, signature)")
-        print("  ttp seq...          - time-to-prime from this sequence")
-        print("  orbit seq...        - explore connected component under dynamics")
-        print("  components          - list all connected components (sizes)")
-        print("  scc seq...          - list the component containing seq")
-        print("  cycles seq...       - list seed-reachable cycles in the component")
-        print("  attractors          - list attractor components (sizes)")
-        print("  help                - show this help")
-        print("  quit / exit         - leave the explorer")
+        print("  seed a1 a2 ... an         - set seed and build universe")
+        print("  universe                  - list all sequences in the universe")
+        print("  neighbors seq...          - show dynamic neighbors")
+        print("  info seq...               - show info (kappa, prime-only, signature)")
+        print("  ttp seq...                - time-to-prime from this sequence")
+        print("  orbit seq...              - explore connected component under dynamics")
+        print("  components                - list all connected components (sizes)")
+        print("  scc seq...                - list the component containing seq")
+        print("  cycles seq...             - list seed-reachable cycles in the component")
+        print("  attractors                - list attractor components (sizes)")
+        print("  stats                     - show universe/dynamics statistics")
+        print("  export_graph filename     - export full dynamic graph to JSON")
+        print("  export_orbit filename seq... - export orbit graph of seq to JSON")
+        print("  help                      - show this help")
+        print("  quit / exit               - leave the explorer")
 
     # --------------------------------------------------------------
     # Main loop
@@ -317,6 +337,12 @@ class PmachineCLI:
                     print(f"Error: {e}")
             elif cmd == "attractors":
                 self.cmd_attractors(args)
+            elif cmd == "stats":
+                self.cmd_stats(args)
+            elif cmd == "export_graph":
+                self.cmd_export_graph(args)
+            elif cmd == "export_orbit":
+                self.cmd_export_orbit(args)
             elif cmd == "help":
                 self.cmd_help(args)
             else:

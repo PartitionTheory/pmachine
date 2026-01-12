@@ -15,13 +15,14 @@ This module implements:
   - seed-reachable cycles
   - attractor identification
   - time-to-prime over the dynamic graph
+- metrics and export helpers for visualisation
 """
 
 from __future__ import annotations
 
 from collections import Counter, deque
 from math import prod, isqrt
-from typing import Iterable, List, Sequence, Set, Tuple, Dict
+from typing import Iterable, List, Sequence, Set, Tuple, Dict, Any
 
 SequenceTuple = Tuple[int, ...]
 
@@ -162,23 +163,14 @@ class CanonicalTree:
 
     For a given seed sequence S0, this class constructs:
 
-    1) The static Prime / Composite Factor Arrangement Universe:
-       - All sequences whose combined prime factors match the seed's
-         prime signature.
-       - The number of blocks (sequence length) is bounded:
-             2 <= len(S) <= len(S0)
-       - Order of blocks matters; permutations are included.
-
-    2) A dynamic graph over that universe using:
-       - merge moves (merge adjacent blocks into their product)
-       - split moves (factor a block into two factors)
-       - permutation moves (swap adjacent blocks)
-
-    3) Analysis tools over that graph:
-       - connected components (SCCs in this undirected graph)
+    1) The static Prime / Composite Factor Arrangement Universe.
+    2) A dynamic graph over that universe (merge / split / permute).
+    3) Analysis tools:
+       - connected components
        - seed-reachable cycles
        - attractor components
        - time-to-prime
+    4) Metrics and export helpers for external analysis / visualisation.
     """
 
     def __init__(self, seed: Sequence[int]) -> None:
@@ -208,14 +200,6 @@ class CanonicalTree:
     # Universe construction
     # ------------------------------------------------------------------
     def _build_universe(self) -> None:
-        """
-        Build the static factor-arrangement universe for the seed.
-
-        For each k in [2, max_blocks], we:
-        - partition the prime indices into k blocks
-        - map each block to the product of its primes
-        - generate all unique permutations of those block products
-        """
         n_primes = len(self.prime_list)
         indices = list(range(n_primes))
 
@@ -233,10 +217,6 @@ class CanonicalTree:
     # Dynamic graph construction (merge / split / permute)
     # ------------------------------------------------------------------
     def _build_dynamics(self) -> None:
-        """
-        Build an undirected adjacency map over the static universe using
-        local merge, split, and adjacent-swap moves.
-        """
         for node in self.universe:
             self.adjacency[node] = set()
 
@@ -254,7 +234,7 @@ class CanonicalTree:
                         neighbors.add(candidate)
 
             # 2) Merge: merge adjacent blocks into their product
-            if length > 2:  # merging reduces block count by 1; must stay >= 2
+            if length > 2:
                 for i in range(length - 1):
                     merged_value = seq[i] * seq[i + 1]
                     new_seq = seq[:i] + (merged_value,) + seq[i + 2:]
@@ -262,7 +242,7 @@ class CanonicalTree:
                         neighbors.add(new_seq)
 
             # 3) Split: split a block into two factors
-            if length < self.max_blocks:  # splitting increases block count by 1
+            if length < self.max_blocks:
                 for i, value in enumerate(seq):
                     for a, b in _possible_splits(value):
                         new_seq = seq[:i] + (a, b) + seq[i + 1:]
@@ -278,9 +258,6 @@ class CanonicalTree:
     # ------------------------------------------------------------------
     @staticmethod
     def kappa(seq: Sequence[int]) -> float:
-        """
-        Compositeness ratio: (# composite elements) / (length of sequence).
-        """
         if not seq:
             raise ValueError("Cannot compute kappa of an empty sequence.")
         length = len(seq)
@@ -288,9 +265,6 @@ class CanonicalTree:
         return composites / length
 
     def neighbors(self, seq: Sequence[int]) -> Set[SequenceTuple]:
-        """
-        Return the dynamic neighbors of `seq` under the merge/split/permute rules.
-        """
         key = tuple(seq)
         if key not in self.adjacency:
             raise ValueError("Sequence is not in this universe.")
@@ -300,9 +274,6 @@ class CanonicalTree:
     # Orbit and component analysis
     # ------------------------------------------------------------------
     def connected_component(self, start: Sequence[int]) -> Set[SequenceTuple]:
-        """
-        Return the connected component (undirected orbit) containing `start`.
-        """
         start_t = tuple(start)
         if start_t not in self.universe:
             raise ValueError("Start sequence is not in this universe.")
@@ -319,9 +290,6 @@ class CanonicalTree:
         return visited
 
     def all_components(self) -> List[Set[SequenceTuple]]:
-        """
-        Return all connected components of the dynamic graph.
-        """
         components: List[Set[SequenceTuple]] = []
         visited: Set[SequenceTuple] = set()
         for node in self.universe:
@@ -336,45 +304,27 @@ class CanonicalTree:
     # Seed-reachable cycle detection (Option A2)
     # ------------------------------------------------------------------
     def reachable_cycles(self, start: Sequence[int]) -> List[List[SequenceTuple]]:
-        """
-        Find simple cycles in the connected component reachable from `start`.
-
-        A cycle is a sequence of nodes [v0, v1, ..., vk-1] such that:
-        - each consecutive pair is adjacent
-        - v0 is adjacent to v{k-1}
-        - all nodes are distinct
-
-        We normalise cycles to avoid duplicates (rotation / direction).
-        Intended for small universes.
-        """
         start_t = tuple(start)
         if start_t not in self.universe:
             raise ValueError("Start sequence is not in this universe.")
 
         component = self.connected_component(start_t)
-        # Map nodes to indices for stable ordering
         nodes = sorted(component)
         index_of: Dict[SequenceTuple, int] = {n: i for i, n in enumerate(nodes)}
 
         cycles_norm: Set[Tuple[SequenceTuple, ...]] = set()
 
         def normalise_cycle(cycle: List[SequenceTuple]) -> Tuple[SequenceTuple, ...]:
-            # Rotate so the lexicographically smallest node is first
-            # and choose direction that is lexicographically smaller
-            k = len(cycle)
-            # strip closing node if present
             if cycle[0] == cycle[-1]:
                 cycle_core = cycle[:-1]
             else:
                 cycle_core = cycle[:]
             k = len(cycle_core)
-            # find minimal rotation
             rotations = []
             for i in range(k):
                 rot = cycle_core[i:] + cycle_core[:i]
                 rotations.append(rot)
             min_rot = min(rotations)
-            # check reversed direction
             rev_core = list(reversed(cycle_core))
             rev_rots = []
             for i in range(k):
@@ -384,14 +334,12 @@ class CanonicalTree:
             best = min(min_rot, min_rev)
             return tuple(best)
 
-        # DFS-based cycle enumeration
         def dfs(current: SequenceTuple, start_node: SequenceTuple, visited_path: List[SequenceTuple]) -> None:
             for nb in self.adjacency[current]:
                 if nb not in component:
                     continue
                 if len(visited_path) > 1 and nb == start_node:
-                    # Found a cycle
-                    cycle = visited_path[:]  # current path from start to current
+                    cycle = visited_path[:]
                     cycle.append(start_node)
                     norm = normalise_cycle(cycle)
                     cycles_norm.add(norm)
@@ -401,52 +349,31 @@ class CanonicalTree:
                     visited_path.pop()
 
         for node in nodes:
-            # start DFS from each node, restricting to nodes >= node in ordering
             dfs(node, node, [node])
 
-        # Convert back to list-of-lists
         return [list(c) for c in cycles_norm]
 
     # ------------------------------------------------------------------
     # Attractors
     # ------------------------------------------------------------------
     def attractor_components(self) -> List[Set[SequenceTuple]]:
-        """
-        In this reversible (undirected) graph, every connected component is
-        closed under the dynamics, so each component is an attractor.
-
-        This method is defined for future one-way rules; for now it simply
-        returns all connected components.
-        """
         return self.all_components()
 
     # ------------------------------------------------------------------
     # Time-to-prime
     # ------------------------------------------------------------------
     def time_to_prime(self, start: Sequence[int]) -> int:
-        """
-        Compute the minimal number of dynamic steps from `start` to any prime-only
-        sequence, where a step is a merge/split/permute move along the adjacency.
-
-        Returns:
-        - 0  if start is already prime-only
-        - N  (>=1) for finite time-to-prime
-        - -1 if no prime-only state is reachable (infinite / trapped orbit)
-        """
         start_tuple = tuple(start)
         if start_tuple not in self.universe:
             raise ValueError("Start sequence is not in this universe.")
 
-        # If already prime-only
         if all(is_prime(x) for x in start_tuple):
             return 0
 
-        # Precompute prime-only nodes
         prime_only_nodes = {node for node in self.universe if all(is_prime(x) for x in node)}
         if not prime_only_nodes:
             return -1
 
-        # BFS over the dynamic graph
         visited: Set[SequenceTuple] = set()
         queue: deque[Tuple[SequenceTuple, int]] = deque()
         queue.append((start_tuple, 0))
@@ -462,3 +389,138 @@ class CanonicalTree:
                     queue.append((nb, dist + 1))
 
         return -1
+
+    # ------------------------------------------------------------------
+    # Global metrics
+    # ------------------------------------------------------------------
+    def universe_stats(self) -> Dict[str, Any]:
+        """
+        Return high-level statistics about this universe and its dynamics.
+        Suitable for printing or JSON export.
+        """
+        num_nodes = len(self.universe)
+        degrees = [len(self.adjacency[n]) for n in self.universe]
+        num_edges = sum(degrees) // 2
+        block_lengths = [len(n) for n in self.universe]
+        num_prime_only = sum(1 for n in self.universe if all(is_prime(x) for x in n))
+        components = self.all_components()
+        comp_sizes = [len(c) for c in components]
+
+        return {
+            "seed": list(self.seed),
+            "max_blocks": self.max_blocks,
+            "prime_signature": dict(self.signature),
+            "num_nodes": num_nodes,
+            "num_edges": num_edges,
+            "degree_min": min(degrees) if degrees else 0,
+            "degree_max": max(degrees) if degrees else 0,
+            "degree_avg": (sum(degrees) / num_nodes) if num_nodes else 0.0,
+            "block_len_min": min(block_lengths) if block_lengths else 0,
+            "block_len_max": max(block_lengths) if block_lengths else 0,
+            "block_len_counts": dict(Counter(block_lengths)),
+            "num_prime_only": num_prime_only,
+            "num_components": len(components),
+            "component_sizes": sorted(comp_sizes),
+        }
+
+    def degree_stats(self) -> Dict[int, int]:
+        """
+        Return a histogram of degrees: {degree: count_of_nodes_with_that_degree}.
+        """
+        degrees = [len(self.adjacency[n]) for n in self.universe]
+        return dict(Counter(degrees))
+
+    # ------------------------------------------------------------------
+    # Export helpers for visualisation
+    # ------------------------------------------------------------------
+    def export_graph(self) -> Dict[str, Any]:
+        """
+        Export the full dynamic graph to a JSON-serialisable structure.
+
+        Format:
+        {
+          "nodes": [{"id": "2.2.3.2", "seq": [2,2,3,2], "kappa": 0.75, "prime_only": false}, ...],
+          "edges": [{"source": "2.2.3.2", "target": "4.3.2"}, ...],
+          "seed": [..],
+          "prime_signature": {...}
+        }
+        """
+        def key_for(seq: SequenceTuple) -> str:
+            return ".".join(str(x) for x in seq)
+
+        nodes_data = []
+        for n in sorted(self.universe):
+            nodes_data.append(
+                {
+                    "id": key_for(n),
+                    "seq": list(n),
+                    "kappa": float(self.kappa(n)),
+                    "prime_only": bool(all(is_prime(x) for x in n)),
+                    "block_len": len(n),
+                }
+            )
+
+        edges_set: Set[Tuple[str, str]] = set()
+        for a in self.universe:
+            a_key = key_for(a)
+            for b in self.adjacency[a]:
+                b_key = key_for(b)
+                if a_key < b_key:
+                    edges_set.add((a_key, b_key))
+                elif b_key < a_key:
+                    edges_set.add((b_key, a_key))
+
+        edges_data = [{"source": s, "target": t} for (s, t) in sorted(edges_set)]
+
+        return {
+            "seed": list(self.seed),
+            "prime_signature": dict(self.signature),
+            "max_blocks": self.max_blocks,
+            "nodes": nodes_data,
+            "edges": edges_data,
+        }
+
+    def export_orbit(self, start: Sequence[int]) -> Dict[str, Any]:
+        """
+        Export the connected component containing `start` as a JSON-serialisable graph.
+        Same format as export_graph, but restricted to the orbit.
+        """
+        comp = self.connected_component(start)
+
+        def key_for(seq: SequenceTuple) -> str:
+            return ".".join(str(x) for x in seq)
+
+        nodes_data = []
+        for n in sorted(comp):
+            nodes_data.append(
+                {
+                    "id": key_for(n),
+                    "seq": list(n),
+                    "kappa": float(self.kappa(n)),
+                    "prime_only": bool(all(is_prime(x) for x in n)),
+                    "block_len": len(n),
+                }
+            )
+
+        edges_set: Set[Tuple[str, str]] = set()
+        for a in comp:
+            a_key = key_for(a)
+            for b in self.adjacency[a]:
+                if b not in comp:
+                    continue
+                b_key = key_for(b)
+                if a_key < b_key:
+                    edges_set.add((a_key, b_key))
+                elif b_key < a_key:
+                    edges_set.add((b_key, a_key))
+
+        edges_data = [{"source": s, "target": t} for (s, t) in sorted(edges_set)]
+
+        return {
+            "seed": list(self.seed),
+            "prime_signature": dict(self.signature),
+            "max_blocks": self.max_blocks,
+            "start": list(start),
+            "nodes": nodes_data,
+            "edges": edges_data,
+        }
