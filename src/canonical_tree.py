@@ -9,21 +9,22 @@ This module implements:
 - construction of the static factor-arrangement universe for a given seed
   (all sequences sharing the same prime signature, with bounded block count)
 - basic compositeness metric (kappa)
-- a simple time-to-prime helper over the static universe
-
-Dynamic edge rules (specific merge/split/permute transitions and orbit analysis)
-will be added in later commits.
+- a dynamic graph over the universe using merge/split/permute moves
+- a real time-to-prime computation over that dynamic graph
 """
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from math import prod, isqrt
 from typing import Iterable, List, Sequence, Set, Tuple, Dict
 
 SequenceTuple = Tuple[int, ...]
 
 
+# ----------------------------------------------------------------------
+# Basic number theory utilities
+# ----------------------------------------------------------------------
 def is_prime(n: int) -> bool:
     """Return True if n is prime (n >= 2), False otherwise."""
     if n < 2:
@@ -41,7 +42,7 @@ def is_prime(n: int) -> bool:
     return True
 
 
-def prime_factors(n: int)) -> List[int]:
+def prime_factors(n: int) -> List[int]:
     """Return the multiset of prime factors of n as a list."""
     if n < 2:
         raise ValueError(f"Cannot factorise n < 2: {n}")
@@ -75,6 +76,9 @@ def prime_signature(seq: Sequence[int]) -> Counter:
     return sig
 
 
+# ----------------------------------------------------------------------
+# Combinatorial helpers for static universe construction
+# ----------------------------------------------------------------------
 def _partitions_indices(indices: List[int], k: int) -> Iterable[List[List[int]]]:
     """
     Generate all partitions of `indices` into exactly k non-empty labelled blocks.
@@ -129,20 +133,45 @@ def _unique_permutations(seq: SequenceTuple) -> Set[SequenceTuple]:
     return result
 
 
+def _possible_splits(value: int) -> Set[Tuple[int, int]]:
+    """
+    Return all factor pairs (a, b) with a >= 2, b >= 2 and a * b == value.
+
+    This is used to define split moves (inverse of merges).
+    """
+    splits: Set[Tuple[int, int]] = set()
+    for a in range(2, int(value ** 0.5) + 1):
+        if value % a == 0:
+            b = value // a
+            if b >= 2:
+                splits.add((a, b))
+                splits.add((b, a))
+    return splits
+
+
+# ----------------------------------------------------------------------
+# CanonicalTree
+# ----------------------------------------------------------------------
 class CanonicalTree:
     """
     CanonicalTree
 
-    For a given seed sequence S0, this class constructs the static
-    Prime / Composite Factor Arrangement Universe:
+    For a given seed sequence S0, this class constructs:
 
-    - All sequences whose combined prime factors match the seed's
-      prime signature.
-    - The number of blocks (sequence length) is bounded:
-        2 <= len(S) <= len(S0)
-    - Order of blocks matters; permutations are included.
+    1) The static Prime / Composite Factor Arrangement Universe:
+       - All sequences whose combined prime factors match the seed's
+         prime signature.
+       - The number of blocks (sequence length) is bounded:
+             2 <= len(S) <= len(S0)
+       - Order of blocks matters; permutations are included.
 
-    The result is stored in `self.universe` as a set of tuples.
+    2) A dynamic graph over that universe using:
+       - merge moves (merge adjacent blocks into their product)
+       - split moves (factor a block into two factors)
+       - permutation moves (swap adjacent blocks)
+
+    The universe is stored in `self.universe` as a set of tuples.
+    The dynamic adjacency is stored in `self.adjacency`.
     """
 
     def __init__(self, seed: Sequence[int]) -> None:
@@ -160,9 +189,13 @@ class CanonicalTree:
         for p, count in sorted(self.signature.items()):
             self.prime_list.extend([p] * count)
 
-        # The static universe: all valid factor-arrangement sequences.
+        # Static universe: all valid factor-arrangement sequences.
         self.universe: Set[SequenceTuple] = set()
         self._build_universe()
+
+        # Dynamic graph over the universe.
+        self.adjacency: Dict[SequenceTuple, Set[SequenceTuple]] = {}
+        self._build_dynamics()
 
     # ------------------------------------------------------------------
     # Universe construction
@@ -190,7 +223,56 @@ class CanonicalTree:
                     self.universe.add(perm)
 
     # ------------------------------------------------------------------
-    # Metrics
+    # Dynamic graph construction (merge / split / permute)
+    # ------------------------------------------------------------------
+    def _build_dynamics(self) -> None:
+        """
+        Build an undirected adjacency map over the static universe using
+        local merge, split, and adjacent-swap moves.
+
+        This is designed to reproduce the rotational symmetries and
+        bounded orbitals seen in the Explorer.
+        """
+        # Initialize adjacency sets
+        for node in self.universe:
+            self.adjacency[node] = set()
+
+        for seq in self.universe:
+            neighbors: Set[SequenceTuple] = set()
+            length = len(seq)
+
+            # 1) Permutation: swap adjacent blocks
+            if length >= 2:
+                for i in range(length - 1):
+                    new_seq = list(seq)
+                    new_seq[i], new_seq[i + 1] = new_seq[i + 1], new_seq[i]
+                    candidate = tuple(new_seq)
+                    if candidate in self.universe and candidate != seq:
+                        neighbors.add(candidate)
+
+            # 2) Merge: merge adjacent blocks into their product
+            if length > 2:  # merging reduces block count by 1; must stay >= 2
+                for i in range(length - 1):
+                    merged_value = seq[i] * seq[i + 1]
+                    new_seq = seq[:i] + (merged_value,) + seq[i + 2:]
+                    if 2 <= len(new_seq) <= self.max_blocks and new_seq in self.universe:
+                        neighbors.add(new_seq)
+
+            # 3) Split: split a block into two factors
+            if length < self.max_blocks:  # splitting increases block count by 1
+                for i, value in enumerate(seq):
+                    for a, b in _possible_splits(value):
+                        new_seq = seq[:i] + (a, b) + seq[i + 1:]
+                        if 2 <= len(new_seq) <= self.max_blocks and new_seq in self.universe:
+                            neighbors.add(new_seq)
+
+            # Update adjacency (undirected)
+            for nb in neighbors:
+                self.adjacency[seq].add(nb)
+                self.adjacency[nb].add(seq)
+
+    # ------------------------------------------------------------------
+    # Metrics and queries
     # ------------------------------------------------------------------
     @staticmethod
     def kappa(seq: Sequence[int]) -> float:
@@ -203,22 +285,51 @@ class CanonicalTree:
         composites = sum(1 for x in seq if not is_prime(x))
         return composites / length
 
-    def time_to_prime_trivial(self, start: Sequence[int]) -> int:
+    def neighbors(self, seq: Sequence[int]) -> Set[SequenceTuple]:
         """
-        Placeholder time-to-prime.
+        Return the dynamic neighbors of `seq` under the merge/split/permute rules.
+        """
+        key = tuple(seq)
+        if key not in self.adjacency:
+            raise ValueError("Sequence is not in this universe.")
+        return set(self.adjacency[key])
 
-        - Returns 0 if `start` is already prime-only.
-        - Returns 1 if any prime-only sequence exists in this universe.
-        - Returns -1 if no prime-only sequence exists.
+    def time_to_prime(self, start: Sequence[int]) -> int:
+        """
+        Compute the minimal number of dynamic steps from `start` to any prime-only
+        sequence, where a step is a merge/split/permute move along the adjacency.
 
-        This will be replaced by a true graph-based time-to-prime once
-        explicit dynamic edge rules (merge/split/permute) are encoded.
+        Returns:
+        - 0  if start is already prime-only
+        - N  (>=1) for finite time-to-prime
+        - -1 if no prime-only state is reachable (infinite / trapped orbit)
         """
         start_tuple = tuple(start)
         if start_tuple not in self.universe:
             raise ValueError("Start sequence is not in this universe.")
+
+        # If already prime-only
         if all(is_prime(x) for x in start_tuple):
             return 0
-        if any(all(is_prime(x) for x in seq) for seq in self.universe):
-            return 1
+
+        # Precompute prime-only nodes
+        prime_only_nodes = {node for node in self.universe if all(is_prime(x) for x in node)}
+        if not prime_only_nodes:
+            return -1
+
+        # BFS over the dynamic graph
+        visited: Set[SequenceTuple] = set()
+        queue: deque[Tuple[SequenceTuple, int]] = deque()
+        queue.append((start_tuple, 0))
+        visited.add(start_tuple)
+
+        while queue:
+            node, dist = queue.popleft()
+            if node in prime_only_nodes and dist > 0:
+                return dist
+            for nb in self.adjacency[node]:
+                if nb not in visited:
+                    visited.add(nb)
+                    queue.append((nb, dist + 1))
+
         return -1
