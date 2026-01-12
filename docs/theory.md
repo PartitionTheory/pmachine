@@ -104,3 +104,86 @@ Planned extensions include:
 - GPU‑accelerated kappa computation
 
 The pmachine is intended to grow as the theory evolves.
+---
+
+## 9. Prime / composite factor arrangement model
+
+The pmachine can be viewed as a **Prime / Composite Factor Arrangement Universe Explorer**.
+
+Given a seed sequence
+
+    S0 = (a1, a2, ..., an)
+
+we define:
+
+- the **prime signature** of S0 as the multiset of all prime factors of all ai
+- a **block count bound**: any derived sequence S must satisfy 2 <= len(S) <= n
+
+The **factor-arrangement universe** of S0 is the set of all sequences
+
+    S = (b1, b2, ..., bk)
+
+such that:
+
+- 2 <= k <= n
+- each bi >= 2
+- if you factor all bi into primes and collect them, you recover exactly the same
+  prime signature as S0
+
+Every sequence in the universe is a different way of grouping and ordering the
+same underlying primes into composite/prime blocks.
+
+### Example: seed 2.2.3.2
+
+For S0 = (2, 2, 3, 2), the prime signature is {2,2,2,3}. The universe includes,
+among others:
+
+- 2.2.2.3
+- 2.2.6
+- 2.4.3
+- 4.2.3
+- 4.6
+- 2.2.3.2
+- 2.6.2
+- 4.3.2
+- 2.3.2.2
+- 2.3.4
+- 6.2.2
+- 6.4
+- 3.2.2.2
+- 3.2.4
+- 3.4.2
+
+All of these share the same prime signature {2,2,2,3} and have between 2 and 4
+blocks. This matches the visually confirmed structures in the Explorer.
+
+### Example: seed 4.6.6
+
+For S0 = (4, 6, 6), the product is 144 and the prime signature is {2,2,2,2,3,3}.
+The universe includes:
+
+- 4.6.6
+- 4.36
+- 24.6
+- 6.4.6
+- 6.24
+- 6.6.4
+- 36.4
+
+Again, every sequence has the same prime signature and between 2 and 3 blocks.
+Different seeds with the same prime signature live in the same static universe,
+but their dynamic orbits under merge/split/permute rules can be very different.
+
+### Time-to-prime
+
+A configuration is **prime-only** if every block is prime. For a given seed S0
+and a chosen dynamic rule set (merge/split/permute), the **time-to-prime** of a
+starting sequence S is:
+
+- the minimal number of dynamic steps needed to reach any prime-only sequence
+  in its universe, or
+- infinite if no prime-only state is reachable under those rules.
+
+Time-to-prime is a dynamical invariant and can distinguish seeds that collapse
+quickly to primes, seeds that take many steps, and seeds that are trapped in
+purely composite orbitals.
