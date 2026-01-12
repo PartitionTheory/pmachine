@@ -50,16 +50,46 @@ def collapse_partition_to_sequence(partition):
     return tuple(prod(group) for group in partition)
 
 
+# ---------------------------------------------------------
+# VERSION D: Final Explorer filtering rule
+# ---------------------------------------------------------
+
+def count_prime_factors(n):
+    """Count prime factors with multiplicity."""
+    return len(prime_factors(n))
+
+
+def explorer_keep(seq):
+    """
+    Explorer keeps:
+      - all sequences with >= 4 blocks
+      - all sequences where every block has <= 2 prime factors
+      - hides sequences containing a block with >= 3 prime factors
+        unless the sequence has >= 4 blocks
+    """
+    # Fully collapsed (N,) removed earlier
+    if len(seq) == 1:
+        return False
+
+    # Sequences with >= 4 blocks are always kept
+    if len(seq) >= 4:
+        return True
+
+    # For 2- or 3-block sequences:
+    # Hide if any block has >= 3 prime factors
+    for block in seq:
+        if count_prime_factors(block) >= 3:
+            return False
+
+    return True
+
+
 def build_combinatorial_universe(N):
     """
     Final Explorer-accurate reconstruction:
-      - prime factor expansion
-      - permutations
-      - partitions
-      - collapse
-      - deduplicate
+      - full combinatorial universe
       - remove fully collapsed (N,)
-      - keep everything else
+      - apply Explorer's final filtering rule
     """
     factors = prime_factors(N)
     n = len(factors)
@@ -77,7 +107,10 @@ def build_combinatorial_universe(N):
     if (N,) in universe:
         universe.remove((N,))
 
-    return sorted(universe)
+    # Apply Explorer's final filter
+    filtered = [seq for seq in universe if explorer_keep(seq)]
+
+    return sorted(filtered)
 
 
 # Optional CLI for direct testing
