@@ -1,9 +1,9 @@
+cat > src/viz/viz_pca.py << 'EOF'
 import json
 import sys
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.decomposition import PCA
-from sklearn.preprocessing import StandardScaler
 from math import log2
 
 
@@ -24,6 +24,7 @@ def entropy(counts):
 
 
 def prime_factors(n):
+    """Return prime factors of n (not necessarily unique)."""
     factors = []
     d = 2
     while d * d <= n:
@@ -37,6 +38,15 @@ def prime_factors(n):
 
 
 def seq_to_features(node):
+    """
+    Rich feature vector for PCA, grouped into:
+    1. Block structure
+    2. Prime structure
+    3. Composite structure
+    4. Factor distribution
+    5. Dynamic metrics
+    6. Signature metrics
+    """
     seq = node["seq"]
     arr = np.array(seq, dtype=float)
 
@@ -94,6 +104,7 @@ def seq_to_features(node):
         sig_entropy = 0.0
         sig_spread = 0.0
 
+    # Final feature vector
     return np.array([
         block_len, mean_val, var_val,
         prime_count, largest_prime, prime_entropy,
@@ -118,8 +129,10 @@ def main():
     data = load_graph(infile)
     nodes = data["nodes"]
 
-    # Precompute degrees
-    id_to_degree = {n["id"]: 0 for n in nodes}
+    # Precompute degrees (dynamic metric)
+    id_to_degree = {}
+    for n in nodes:
+        id_to_degree[n["id"]] = 0
     for e in data["edges"]:
         id_to_degree[e["source"]] += 1
         id_to_degree[e["target"]] += 1
@@ -129,15 +142,9 @@ def main():
     # Build feature matrix
     features = np.array([seq_to_features(n) for n in nodes])
 
-    # -----------------------------
-    # NEW: Normalize features
-    # -----------------------------
-    scaler = StandardScaler()
-    features_norm = scaler.fit_transform(features)
-
-    # PCA on normalized features
+    # PCA to 2D
     pca = PCA(n_components=2)
-    coords = pca.fit_transform(features_norm)
+    coords = pca.fit_transform(features)
 
     print("Explained variance ratio:", pca.explained_variance_ratio_)
 
@@ -147,7 +154,7 @@ def main():
     plt.figure(figsize=(8, 6))
     scatter = plt.scatter(coords[:, 0], coords[:, 1], c=block_lengths, cmap="viridis", s=40)
     plt.colorbar(scatter, label="Block length")
-    plt.title("Normalized PCA Map of Pmachine Universe")
+    plt.title("Enhanced PCA Map of Pmachine Universe")
     plt.xlabel("PC1")
     plt.ylabel("PC2")
     plt.tight_layout()
@@ -157,3 +164,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+EOF

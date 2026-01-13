@@ -1,3 +1,4 @@
+cat > src/viz/viz_graph.py << 'EOF'
 import json
 import sys
 import networkx as nx
@@ -50,3 +51,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+EOF
