@@ -33,3 +33,6 @@ data/saved_universes/*
 tmp/
 temp/
 archive/
+notes/
+tests/
+copilot-git-commit-history/
