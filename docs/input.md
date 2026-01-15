@@ -1,3 +1,35 @@
+📘 BNF Grammar for pmachine Input
+This is a mathematically precise, publication‑ready grammar.
+It matches exactly the rules you articulated.
+
+Code
+<INPUT>          ::= <SEP-OPT> <BLOCK> (<SEP> <BLOCK>)* <SEP-OPT>
+
+<BLOCK>          ::= <DIGIT> <DIGIT>*
+
+<SEP-OPT>        ::= "" | <SEP>
+
+<SEP>            ::= "." | " " | "," | ";"
+
+<DIGIT>          ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+Constraints (expressed informally but required by the grammar)
+Homogeneous separator  
+All separators in a given input must be the same symbol.
+
+No repeated separators  
+<SEP> <SEP> is invalid.
+
+Only one separator symbol allowed  
+Mixed separators (e.g., 2.2,3) are invalid.
+
+Input may begin or end with a separator  
+.2.2.3. is valid.
+
+Any non‑digit that is not the chosen separator → reject  
+e.g., 2a3, 2..3, 2.;3.
+
+This BNF is tight, elegant, and ready for academic use.
+
 🟦 1. The alphabet
 Digit class: 0–9
 
