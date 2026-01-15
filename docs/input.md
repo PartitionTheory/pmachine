@@ -1,12 +1,3 @@
-Update pmachine input specification with canonical bounded‑tape notation.
-
-- Adopt |n|n|…| as the formal mathematical representation
-- Add leading‑zero normalisation rule for digit‑blocks
-- Add zero‑block elimination rule (discard zero blocks unless sole block)
-- Update BNF grammar to reflect canonical form and semantic rules
-- Clarify separator rules, validity rules, and structural invariants
-- Align all documentation with the finite‑tape model used in teaching
-
 1. Canonical Notation
 A pmachine input is always represented in the bounded‑tape form:
 
