@@ -36,3 +36,26 @@ archive/
 notes/
 tests/
 copilot-git-commit-history/
+
+# pmachine project .gitignore
+
+# Ignore all .old files
+*.old
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor folders
+.vscode/
+.idea/
+
+# Python cache (if any tooling uses Python)
+__pycache__/
+*.pyc
+
+# Build / temp
+dist/
+build/
+tmp/
+

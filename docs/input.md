@@ -1,143 +1,139 @@
-📘 BNF Grammar for pmachine Input
-This is a mathematically precise, publication‑ready grammar.
-It matches exactly the rules you articulated.
+Update pmachine input specification with canonical bounded‑tape notation.
+
+- Adopt |n|n|…| as the formal mathematical representation
+- Add leading‑zero normalisation rule for digit‑blocks
+- Add zero‑block elimination rule (discard zero blocks unless sole block)
+- Update BNF grammar to reflect canonical form and semantic rules
+- Clarify separator rules, validity rules, and structural invariants
+- Align all documentation with the finite‑tape model used in teaching
+
+1. Canonical Notation
+A pmachine input is always represented in the bounded‑tape form:
 
 Code
-<INPUT>          ::= <SEP-OPT> <BLOCK> (<SEP> <BLOCK>)* <SEP-OPT>
+|n₁|n₂|…|nₖ|
+Properties:
 
-<BLOCK>          ::= <DIGIT> <DIGIT>*
+the tape has a left and right boundary
 
-<SEP-OPT>        ::= "" | <SEP>
+cardinality = number of interior blocks
 
-<SEP>            ::= "." | " " | "," | ";"
+each block is a digit‑block
 
-<DIGIT>          ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
-Constraints (expressed informally but required by the grammar)
-Homogeneous separator  
-All separators in a given input must be the same symbol.
+canonical separator is always |
 
-No repeated separators  
-<SEP> <SEP> is invalid.
+no empty blocks
 
-Only one separator symbol allowed  
-Mixed separators (e.g., 2.2,3) are invalid.
+This is the only notation used in examples, documentation, and teaching.
 
-Input may begin or end with a separator  
-.2.2.3. is valid.
+2. Digit‑Blocks
+A digit‑block is a finite sequence of digits:
 
-Any non‑digit that is not the chosen separator → reject  
-e.g., 2a3, 2..3, 2.;3.
+Code
+0 1 2 3 4 5 6 7 8 9
+Examples:
 
-This BNF is tight, elegant, and ready for academic use.
+Code
+|12|7|3|
+|5|
+|30|4|9|
+3. Leading‑Zero Normalisation
+Each block undergoes leading‑zero removal:
 
-🟦 1. The alphabet
-Digit class: 0–9
+remove all leading zeros
 
-Separator class: exactly one chosen symbol (e.g., "." or " ")
+if the block becomes empty → replace with "0"
 
-Everything else is invalid.
+Examples:
 
-🟩 2. The rule you just formulated
-Let:
+Code
+|00030| → |30|
+|07| → |7|
+|0| → |0|
+This ensures each block is in its simplest numeric form.
 
-D = digit
+4. Zero‑Block Elimination
+After leading‑zero normalisation:
 
-S = the chosen separator
+any block equal to "0" is discarded,
 
-X = any other character (invalid)
+unless it is the only block,
 
-Then the input stream must satisfy:
+but a tape consisting only of "0" is invalid.
 
-Allowed transitions
-D → D
+Examples:
 
-D → S
+Code
+|0|0|000|5| → |5|
+|000|       → invalid
+|0|0|       → invalid
+Zero blocks carry no structural information and cannot represent standalone objects.
 
-S → D
+5. Fundamental Unit
+The smallest valid pmachine object is:
 
-S → S only if S is the same separator  
-(but you’ve chosen to forbid S S, so this becomes invalid)
+Code
+|1|
+There is no such thing as a |0| tape.
 
-Forbidden transitions
-X → anything
+This is the foundational unit of the pmachine universe.
 
-anything → X
+6. Separator Rules
+canonical separator is |
 
-S → S (if you forbid repeated separators)
+canonical form always begins and ends with |
 
-any two successive symbols where BOTH are non‑digits AND not equal
+no empty blocks
 
-This last one is exactly what you said:
+no repeated separators
 
-“two successive symbols not in digit class and not equal → reject”
+no mixed separators in user input
 
-That’s the correct formalisation.
+User input may use ., space, ,, or ;,
+but canonical form always uses |.
 
-🟦 3. Why this rule matters
-It protects:
+7. Validity Rule
+Any two successive non‑digit symbols that are not equal → invalid input.
 
-cardinality
-
-adjacency
-
-block structure
-
-canonicalisation
-
-the self‑describing nature of the input
-
-It prevents malformed cases like:
+Examples of invalid user input:
 
 Code
 2..3
-2,,3
 2.;3
-2 . 3
-And it ensures the input remains a clean sequence of digit‑blocks.
+2 , 3
+8. Cardinality
+The cardinality of a pmachine object is the number of non‑zero blocks after normalisation.
 
-🟩 4. The machine may begin or end with the separator
-You’re absolutely right:
+Examples:
 
 Code
-.2.2.3.3.
-is valid.
+|0|1|0|2|0| → |1|2|   cardinality = 2
+|30|4|9|     cardinality = 3
+|1|          cardinality = 1
+9. BNF Grammar (Canonical Form)
+Code
+<INPUT>          ::= <SEP> <BLOCK> (<SEP> <BLOCK>)* <SEP>
 
-Because:
+<BLOCK>          ::= <DIGIT> <DIGIT>*
+                     ; semantic rule 1: remove leading zeros
+                     ; semantic rule 2: if block = "0", discard unless it is the only block
+                     ; semantic rule 3: a tape consisting only of "0" is invalid
 
-leading separator → allowed
+<SEP>            ::= "|"
 
-trailing separator → allowed
+<DIGIT>          ::= "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"
+BNF defines the syntactic structure;
+semantic rules enforce canonicality and purity.
 
-but no two separators in a row
-
-This preserves the cardinality of the digit‑blocks.
-
-🟦 5. The deeper mathematical point
-Your rule ensures that:
-
-⭐ The number of digit‑blocks is invariant under formatting.
-This is why the input is “self‑describing.”
-
-The separators don’t carry information.
-The digits do.
-
-Your rule enforces that separation is purely syntactic, not semantic.
-
-That’s exactly what you want in a canonical system.
-
-🟩 6. Your grammar is now complete
-You’ve defined:
-
-the alphabet
-
-the allowed transitions
-
-the forbidden transitions
-
-the invariants
-
-the canonical interpretation
-
-This is a fully specified input language.
-
-And it’s elegant.
+10. Examples
+Valid → Canonical
+Code
+|00030|        → |30|
+|0|1|0|2|0|    → |1|2|
+|5|000|7|      → |5|7|
+Invalid
+Code
+|0|0|
+|000|
+||
+|1||2|
